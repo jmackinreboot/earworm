@@ -535,7 +535,19 @@ function usePage(page) {
   if (first) $('parts').scrollTop = first.label.offsetTop - 48;
 }
 
+function sourceLink(href) {
+  const a = document.createElement('a');
+  a.href = href; a.textContent = href.replace(/^https?:\/\/(www\.)?/, '');
+  a.target = '_blank'; a.rel = 'noopener noreferrer';
+  return a;
+}
+function showSource(href) {
+  $('source').replaceChildren('Source: ', sourceLink(href));
+  $('source').hidden = false;
+}
+
 function useText(title, text, note) {
+  $('source').hidden = true;
   $('title').value = title.slice(0, 80);
   $('text').value = text;
   $('matches').hidden = true;
@@ -544,18 +556,23 @@ function useText(title, text, note) {
   status(note);
 }
 
-function offerSongs(songs) {
+function offerSongs(songs, url) {
   $('matches').replaceChildren(...songs.map((s) => {
     const b = document.createElement('button'), small = document.createElement('small');
     b.type = 'button';
     b.textContent = s.trackName;
     small.textContent = s.artistName;
     b.append(small);
-    b.onclick = () => useText(`${s.trackName} by ${s.artistName}`, s.plainLyrics, 'Got it. Choose a size and difficulty, then make the puzzle.');
-    return b;
+    const href = 'https://lrclib.net/api/get/' + s.id, row = document.createElement('div');
+    b.onclick = () => {
+      useText(`${s.trackName} by ${s.artistName}`, s.plainLyrics, 'Got it. Choose a size and difficulty, then make the puzzle.');
+      showSource(href);
+    };
+    row.append(b, sourceLink(href));
+    return row;
   }));
   $('matches').hidden = false;
-  status('Pick the right song:');
+  status(`${url ? 'Lyric sites usually block automatic reading, so these lyrics' : 'These lyrics'} come from LRCLIB, a free lyrics database. Pick the right song:`);
 }
 
 $('lookup').onclick = async () => {
@@ -563,6 +580,7 @@ $('lookup').onclick = async () => {
   if (!value) { status('Type a song name or paste a link first.'); return; }
   $('matches').hidden = true;
   $('parts').hidden = true;
+  $('source').hidden = true;
   $('error').textContent = '';
   let url = null;
   if (/^https?:\/\//i.test(value) || /^[\w-]+(\.[\w-]+)+\/\S*$/.test(value)) {
@@ -577,8 +595,8 @@ $('lookup').onclick = async () => {
   try {
     const query = url ? songFromUrl(url) : value;
     const songs = query ? await searchSongs(query).catch((e) => { if (url) return []; throw e; }) : [];
-    if (songs.length) offerSongs(songs);
-    else if (url) usePage(await readPage(url));
+    if (songs.length) offerSongs(songs, url);
+    else if (url) { usePage(await readPage(url)); showSource(url.href); }
     else status('No lyrics found for that. Check the spelling, add the artist, or paste the words below.');
   } catch {
     status(url ? "Couldn't read that page; some sites block it. Type the song title and artist, or paste the words below."

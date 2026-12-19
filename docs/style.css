@@ -58,7 +58,10 @@ legend { padding: 0; margin-bottom: 6px; }
 #parts span { min-width: 0; overflow-wrap: anywhere; }
 #parts small { display: block; font-weight: 600; color: var(--soft); }
 #matches { display: grid; gap: 6px; margin-top: 4px; }
-#matches button { text-align: left; }
+#matches > div { background: var(--tint); border-radius: 10px; }
+#matches button { width: 100%; text-align: left; padding-bottom: 4px; }
+#matches a { display: block; padding: 0 16px 10px; font-size: .8125rem; }
+#matches a, #source a { color: var(--garden); overflow-wrap: anywhere; }
 #matches small { display: block; font-weight: 600; color: var(--soft); }
 
 #play { display: grid; grid-template-columns: minmax(420px, calc(100vh - 168px)) minmax(300px, 1fr); gap: 16px; align-items: start; }

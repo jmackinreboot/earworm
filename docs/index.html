@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div id="app">
@@ -31,8 +31,9 @@
           <input id="link" type="text" autocomplete="off" placeholder="Title and artist, or a web address">
           <button id="lookup" type="button">Get words</button>
         </div>
-        <div id="matches" hidden></div>
         <p id="status" class="note" role="status"></p>
+        <p id="source" class="note" hidden></p>
+        <div id="matches" hidden></div>
         <div id="parts" role="group" aria-label="Parts of the page to use" hidden></div>
       </div>
 
@@ -110,8 +111,8 @@
   <p id="live" class="sr" aria-live="polite"></p>
 </div>
 <div id="sheet"></div>
-<script src="engine.js?v=3"></script>
-<script src="pages.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="engine.js?v=4"></script>
+<script src="pages.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
