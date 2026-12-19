@@ -42,6 +42,20 @@ function save() {
   try { localStorage.setItem(STORE, JSON.stringify({ game, key: $('key').checked })); } catch { /* private mode */ }
 }
 
+// Saved layouts are kept without progress, so opening one starts it fresh.
+const SHELF = 'earworm-saved-v1';
+function shelf() {
+  try { return JSON.parse(localStorage.getItem(SHELF)) || []; } catch { return []; }
+}
+function setShelf(items) {
+  try { localStorage.setItem(SHELF, JSON.stringify(items)); return true; } catch { return false; }
+}
+function fresh(g) {
+  const words = g.puzzle.words.map(({ word, bonus, r, c, dr, dc }) => ({ word, bonus, r, c, dr, dc }));
+  return { ...g, puzzle: { ...g.puzzle, words }, score: 0, hints: Engine.LEVELS[g.puzzle.level].hints };
+}
+const isSaved = (g) => shelf().some((s) => s.game.puzzle.grid === g.puzzle.grid);
+
 // ---------- drawing ----------
 const NS = 'http://www.w3.org/2000/svg';
 function el(tag, attrs = {}, text) {
@@ -106,6 +120,8 @@ function render() {
   drawGrid($('grid'), puzzle, 'play');
   drawMarks(anchor);
   $('name').textContent = game.title || 'Untitled puzzle';
+  showSavedState();
+  $('clear').disabled = !puzzle.words.some((w) => w.found || w.hint);
   $('score').textContent = game.score;
   $('left').textContent = left;
   $('hints').textContent = game.hints;
@@ -151,7 +167,9 @@ function startGame(title, text, words, size, level) {
 function show(view) {
   $('setup').hidden = view !== 'setup';
   $('play').hidden = view !== 'play';
+  $('saved').hidden = view !== 'saved';
   $('back').hidden = !game;
+  showSavedState();
   hideToast();
   if (view === 'play') render();
   scrollTo(0, 0);
@@ -188,6 +206,65 @@ function redo(words, message) {
 }
 $('reshuffle').onclick = () => redo(game.picked, 'Same words, new layout.');
 $('newwords').onclick = () => redo(Engine.pickWords(game.text, game.puzzle.size, Math.random), 'New set of words.');
+$('clear').onclick = () => swapGame(fresh(game), 'Cleared. Same layout, fresh start.');
+
+// Replace the current game, keeping the old one for Undo.
+function swapGame(next, message) {
+  const before = game;
+  game = next; picked = null; anchor = null; cursor = 0;
+  save();
+  show('play');
+  previous = before;
+  toast(message, !!before);
+}
+
+// ---------- saved puzzles ----------
+function showSavedState() {
+  const count = shelf().length, saved = !!game && isSaved(game);
+  $('savedcount').textContent = count;
+  $('showsaved').hidden = !count || !$('saved').hidden;
+  $('save').textContent = saved ? 'Saved' : 'Save';
+  $('save').disabled = saved;
+}
+
+$('save').onclick = () => {
+  const ok = setShelf([{ at: Date.now(), game: fresh(game) }, ...shelf()]);
+  showSavedState();
+  toast(ok ? 'Saved. Find it under "Saved puzzles" at the top.' : "Couldn't save: this browser's storage is full or turned off.");
+};
+
+function drawSaved() {
+  const items = shelf();
+  $('savedlist').replaceChildren(...items.map((item) => {
+    const { game: g, at } = item, name = g.title || 'Untitled puzzle';
+    const li = document.createElement('li'), div = document.createElement('div'), small = document.createElement('small');
+    div.textContent = name;
+    small.textContent = `${g.puzzle.size} × ${g.puzzle.size}, ${g.puzzle.level}, saved ${new Date(at).toLocaleDateString()}`;
+    div.append(small);
+    const button = (text, run) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = text; b.setAttribute('aria-label', `${text} ${name}`); b.onclick = run;
+      return b;
+    };
+    li.append(div,
+      button('Open', () => swapGame(fresh(g), `Opened ${name}.`)),
+      button('Remove', () => {
+        if (!confirm(`Remove "${name}" from your saved puzzles?`)) return;
+        setShelf(shelf().filter((s) => s.at !== at));
+        drawSaved();
+      }));
+    return li;
+  }));
+  if (!items.length) {
+    const li = document.createElement('li');
+    li.textContent = 'Nothing saved yet.';
+    $('savedlist').append(li);
+  }
+}
+let cameFrom = 'setup';
+$('showsaved').onclick = () => { cameFrom = $('play').hidden ? 'setup' : 'play'; drawSaved(); show('saved'); };
+$('closesaved').onclick = () => show(cameFrom);
+
 $('change').onclick = () => { fillForm(); show('setup'); };
 $('back').onclick = () => show('play');
 

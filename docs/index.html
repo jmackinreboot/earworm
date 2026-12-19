@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <div id="app">
@@ -18,6 +18,7 @@
     <h1>Earworm
       <svg viewBox="0 0 120 34" aria-hidden="true"><path d="M8 22q13-24 26-6t26 0 26 0 24-6" fill="none" stroke="#ff8fab" stroke-width="13" stroke-linecap="round"/><circle cx="109" cy="8.500" r="2.200" fill="#152b25"/></svg>
     </h1>
+    <button id="showsaved" type="button" hidden>Saved puzzles (<span id="savedcount">0</span>)</button>
   </header>
 
   <main id="setup">
@@ -72,7 +73,23 @@
     </form>
   </main>
 
+  <main id="saved" class="card" hidden>
+    <h2>Saved puzzles</h2>
+    <p class="note">Kept in this browser on this device. Opening one starts it fresh.</p>
+    <ul id="savedlist"></ul>
+    <button id="closesaved" type="button">Back</button>
+  </main>
+
   <main id="play" hidden>
+    <div class="tools card">
+      <button id="print" type="button" class="primary">Print</button>
+      <button id="save" type="button">Save</button>
+      <button id="clear" type="button">Clear</button>
+      <button id="reshuffle" type="button">Reshuffle</button>
+      <button id="newwords" type="button">New words</button>
+      <button id="change" type="button">Change song</button>
+      <label class="check"><input id="key" type="checkbox"> Print answer key</label>
+    </div>
     <section class="board card">
       <svg id="grid" tabindex="0" role="application" aria-label="Letter grid. Arrow keys move, Enter marks the first and last letter of a word."></svg>
     </section>
@@ -86,20 +103,13 @@
       <h3>Bonus words <span id="bonuscount"></span></h3>
       <p class="note" id="bonusnote"></p>
       <ul id="bonus"></ul>
-      <div class="tools">
-        <button id="reshuffle" type="button">Reshuffle layout</button>
-        <button id="newwords" type="button">Pick new words</button>
-        <button id="change" type="button">Change song or settings</button>
-        <button id="print" type="button">Print</button>
-      </div>
-      <label class="check"><input id="key" type="checkbox"> Print an answer key too</label>
     </aside>
   </main>
   <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
   <p id="live" class="sr" aria-live="polite"></p>
 </div>
 <div id="sheet"></div>
-<script src="engine.js?v=1"></script>
-<script src="app.js?v=1"></script>
+<script src="engine.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
