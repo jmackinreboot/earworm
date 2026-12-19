@@ -48,6 +48,15 @@ legend { padding: 0; margin-bottom: 6px; }
 .choices b { display: block; font-size: 1rem; font-weight: 800; }
 .choices input:checked + span { border-color: var(--garden); background: var(--tint); }
 .choices input:focus-visible + span { outline: 3px solid #1769d6; outline-offset: 2px; }
+.links { gap: 4px 16px; }
+#parts { display: grid; gap: 2px; max-height: 300px; overflow-y: auto; border: 2px solid var(--line); border-radius: 10px; padding: 6px; }
+#parts > .link { text-align: left; position: sticky; top: -6px; z-index: 1; background: var(--paper); padding: 8px; }
+#parts { position: relative; }
+#parts label { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: 8px; cursor: pointer; }
+#parts label:hover { background: var(--tint); }
+#parts input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--garden); }
+#parts span { min-width: 0; overflow-wrap: anywhere; }
+#parts small { display: block; font-weight: 600; color: var(--soft); }
 #matches { display: grid; gap: 6px; margin-top: 4px; }
 #matches button { text-align: left; }
 #matches small { display: block; font-weight: 600; color: var(--soft); }

@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Earworm: word searches from song lyrics</title>
+<title>Earworm: word searches from songs or any text</title>
 <meta name="description" content="Turn song lyrics, or any text, into a word search you can play or print.">
 <meta name="theme-color" content="#17594a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2317594a'/%3E%3Cpath d='M6 20q5-12 10-4t10-4' fill='none' stroke='%23ff8fab' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='26' cy='11.500' r='1.300' fill='%23152b25'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <div id="app">
@@ -33,10 +33,11 @@
         </div>
         <div id="matches" hidden></div>
         <p id="status" class="note" role="status"></p>
+        <div id="parts" role="group" aria-label="Parts of the page to use" hidden></div>
       </div>
 
       <div class="field">
-        <div class="row split"><label for="text">Or paste the words here</label><button id="sample" type="button" class="link">Use a sample</button></div>
+        <div class="row split"><label for="text">Or paste the words here</label><span class="row links"><button id="keep" type="button" class="link" hidden>Keep only highlighted</button><button id="wipe" type="button" class="link">Clear text</button><button id="sample" type="button" class="link">Use a sample</button></span></div>
         <textarea id="text" rows="8" spellcheck="false"></textarea>
         <p id="count" class="note"></p>
       </div>
@@ -86,8 +87,8 @@
       <button id="save" type="button">Save</button>
       <button id="clear" type="button">Clear</button>
       <button id="reshuffle" type="button">Reshuffle</button>
-      <button id="newwords" type="button">New words</button>
-      <button id="change" type="button">Change song</button>
+      <button id="newwords" type="button">New Words</button>
+      <button id="change" type="button">New Puzzle</button>
       <label class="check"><input id="key" type="checkbox"> Print answer key</label>
     </div>
     <section class="board card">
@@ -109,7 +110,8 @@
   <p id="live" class="sr" aria-live="polite"></p>
 </div>
 <div id="sheet"></div>
-<script src="engine.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="engine.js?v=3"></script>
+<script src="pages.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

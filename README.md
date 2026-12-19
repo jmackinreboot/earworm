@@ -4,14 +4,14 @@ Turn song lyrics, or any text, into a word search you can play in a browser or p
 
 **Play:** https://jmackinreboot.github.io/earworm/
 
-- Type a song name, paste a link, or paste the words themselves.
+- Type a song name, paste a link, or paste the words themselves. For web pages, tick the sections you want.
 - Only words with 5 or more letters are used. Repeated words go on the list; words used once can be hidden bonus words, worth double points and a free hint.
 - Easy: across and down, 5 hints. Medium: adds diagonals, 3 hints. Hard: adds backward words, 1 hint.
 - Grids from 10 × 10 to 25 × 25. Reshuffle the layout, pick new words, clear your progress, save layouts you like (in your browser), or print with an answer key.
 
 ## How it works
 
-Plain HTML, CSS and JavaScript in `docs/`, no build step. `docs/engine.js` makes the puzzles; `docs/app.js` is the page.
+Plain HTML, CSS and JavaScript in `docs/`, no build step. `docs/engine.js` makes the puzzles; `docs/pages.js` finds the main text of a web page; `docs/app.js` is the page.
 
 Run the tests with `node --test test/`. When you change a file in `docs/`, bump its `?v=` number in `docs/index.html`.
 

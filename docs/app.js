@@ -451,8 +451,8 @@ $('key').onchange = save;
 // ---------- looking up songs and pages ----------
 const status = (text) => { $('status').textContent = text; };
 
-async function get(url) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
+async function get(url, headers) {
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error('HTTP ' + res.status);
   return res;
 }
@@ -475,27 +475,71 @@ function songFromUrl(url) {
 }
 
 async function readPage(url) {
-  try {
-    const raw = await (await get('https://r.jina.ai/' + url.href)).text();
-    const title = (raw.match(/^Title: (.*)$/m) || [])[1] || '';
-    return { title, text: raw.split('Markdown Content:').slice(1).join('') || raw };
-  } catch {
+  const read = async (headers) => {
+    const raw = await (await get('https://r.jina.ai/' + url.href, headers)).text();
+    return { title: (raw.match(/^Title: (.*)$/m) || [])[1] || '', text: raw.split('Markdown Content:').slice(1).join('') || raw };
+  };
+  const site = Pages.siteFor(url);
+  if (site) {
+    try {
+      const page = await read({ 'X-Target-Selector': site.target, 'X-Remove-Selector': site.remove });
+      if (Engine.countWords(page.text).size >= 3) return { ...page, exact: true };
+    } catch { /* fall through to the whole page */ }
+  }
+  try { return await read(); } catch {
     const html = await (await get('https://api.allorigins.win/raw?url=' + encodeURIComponent(url.href))).text();
     const doc = new DOMParser().parseFromString(html, 'text/html');
-    doc.querySelectorAll('script,style,noscript,nav,header,footer').forEach((n) => n.remove());
-    doc.querySelectorAll('br,p,div,li,h1,h2,h3').forEach((n) => n.append('\n'));
-    return { title: doc.title, text: doc.body.textContent };
+    doc.querySelectorAll('script,style,noscript,nav,header,footer,aside,form').forEach((n) => n.remove());
+    doc.querySelectorAll('br,p,div,li').forEach((n) => n.append('\n'));
+    doc.querySelectorAll('h1,h2,h3,h4').forEach((n) => { n.textContent = `\n${'#'.repeat(+n.tagName[1])} ${n.textContent.replace(/\s+/g, ' ').trim()}\n`; });
+    return { title: doc.title, text: doc.body.textContent.replace(/^[ \t]+/gm, '') };
   }
 }
 
-const tidy = (text) => text
-  .replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-  .replace(/[ \t]+/g, ' ').replace(/\n\s*\n\s*\n+/g, '\n\n').trim();
+function usePage(page) {
+  const title = Pages.cleanTitle(page.title), parts = Pages.sections(page.text, title);
+  if (!parts.length) throw new Error('empty page');
+  if (page.exact || parts.length === 1) {
+    useText(title, parts.map((p) => p.text).join('\n\n'), page.exact ? 'Got the passage.'
+      : 'Got the page. If there is extra text below, highlight the part you want and choose "Keep only highlighted".');
+    return;
+  }
+  if (!parts.some((p) => p.main)) parts.reduce((a, b) => (b.words > a.words ? b : a)).main = true;
+  const boxes = parts.map((p) => {
+    const label = document.createElement('label'), box = document.createElement('input'), span = document.createElement('span'), small = document.createElement('small');
+    box.type = 'checkbox'; box.checked = p.main;
+    box.onchange = fill;
+    span.textContent = p.heading;
+    small.textContent = `${p.words} ${p.words === 1 ? 'word' : 'words'}: ${p.text.replace(/\s+/g, ' ').slice(0, 90)}`;
+    span.append(small); label.append(box, span);
+    return { box, label, text: p.text };
+  });
+  function fill() {
+    $('text').value = boxes.filter((b) => b.box.checked).map((b) => b.text).join('\n\n');
+    toggle.textContent = boxes.some((b) => b.box.checked) ? 'Untick all' : 'Tick all';
+    updateCount();
+  }
+  const toggle = document.createElement('button');
+  toggle.type = 'button'; toggle.className = 'link';
+  toggle.onclick = () => {
+    const on = !boxes.some((b) => b.box.checked);
+    for (const b of boxes) b.box.checked = on;
+    fill();
+  };
+  useText(title, '', 'Got the page. Tick the parts you want in your puzzle:');
+  fill();
+  $('parts').replaceChildren(toggle, ...boxes.map((b) => b.label));
+  $('parts').hidden = false;
+  $('parts').scrollTop = 0;
+  const first = boxes.find((b) => b.box.checked);
+  if (first) $('parts').scrollTop = first.label.offsetTop - 48;
+}
 
 function useText(title, text, note) {
   $('title').value = title.slice(0, 80);
   $('text').value = text;
   $('matches').hidden = true;
+  $('parts').hidden = true;
   updateCount();
   status(note);
 }
@@ -518,6 +562,7 @@ $('lookup').onclick = async () => {
   const value = $('link').value.trim();
   if (!value) { status('Type a song name or paste a link first.'); return; }
   $('matches').hidden = true;
+  $('parts').hidden = true;
   $('error').textContent = '';
   let url = null;
   if (/^https?:\/\//i.test(value) || /^[\w-]+(\.[\w-]+)+\/\S*$/.test(value)) {
@@ -533,11 +578,8 @@ $('lookup').onclick = async () => {
     const query = url ? songFromUrl(url) : value;
     const songs = query ? await searchSongs(query).catch((e) => { if (url) return []; throw e; }) : [];
     if (songs.length) offerSongs(songs);
-    else if (url) {
-      const page = await readPage(url), text = tidy(page.text);
-      if (Engine.countWords(text).size < 3) throw new Error('empty page');
-      useText(page.title, text, 'Got the page. Delete any menus or extra text below before you make the puzzle.');
-    } else status('No lyrics found for that. Check the spelling, add the artist, or paste the words below.');
+    else if (url) usePage(await readPage(url));
+    else status('No lyrics found for that. Check the spelling, add the artist, or paste the words below.');
   } catch {
     status(url ? "Couldn't read that page; some sites block it. Type the song title and artist, or paste the words below."
       : "Couldn't reach the lyrics search. Try again in a minute, or paste the words below.");
@@ -552,7 +594,20 @@ function updateCount() {
     ? `${counts.length} usable words (5 letters or more): ${counts.length - once} repeated, ${once} used once.`
     : 'Only words with 5 letters or more are used.';
 }
-$('text').oninput = updateCount;
+// Typing over the text takes over from the tick boxes, so they can't wipe out edits.
+$('text').oninput = () => {
+  if (!$('parts').hidden) { $('parts').hidden = true; status(''); }
+  updateCount();
+};
+const highlighted = () => $('text').value.slice($('text').selectionStart, $('text').selectionEnd).trim();
+document.addEventListener('selectionchange', () => { if (document.activeElement === $('text')) $('keep').hidden = !highlighted(); });
+$('text').addEventListener('select', () => { $('keep').hidden = !highlighted(); });
+$('keep').onclick = () => {
+  const part = highlighted();
+  if (part) useText($('title').value, part, '');
+  $('keep').hidden = true;
+};
+$('wipe').onclick = () => { useText('', '', ''); $('keep').hidden = true; $('link').value = ''; $('text').focus(); };
 
 // ---------- start ----------
 try {
