@@ -1,0 +1,487 @@
+'use strict';
+const $ = (id) => document.getElementById(id);
+const STORE = 'earworm-v1';
+const WORMS = ['#ff8fab', '#5cc8f2', '#8fd14f', '#b79cf5', '#ff9d5c', '#3fcfb4'];
+const BONUS_COLOR = '#ffc53d';
+
+const SAMPLE_TITLE = 'Pancake Town';
+const SAMPLE = `Midnight train to Pancake Town
+Rolling over mountains, rolling down
+Maple rivers, butter streams
+Pancake people share their dreams
+
+Ring the silver breakfast bell
+Every whistle casts a spell
+Dancing spoons and dancing plates
+Breakfast never, never waits
+
+Midnight train to Pancake Town
+Maple rivers rolling down
+Silver whistle, butter moon
+Morning comes to breakfast soon
+
+Penguin waiters, purple skates
+Juggling waffles, juggling plates
+Giggling children climb aboard
+Syrup is their sweet reward
+
+Midnight train, the mountains gleam
+Children sleeping, children dream
+Morning people, gather round
+Morning comes to Pancake Town`;
+
+// ---------- state ----------
+let game = null;      // { title, text, picked, puzzle, score, hints }
+let previous = null;  // the game before a reshuffle, for Undo
+let picked = null;    // word chosen in the list for the next hint
+let anchor = null;    // first letter, when tapping instead of dragging
+let cursor = 0;       // keyboard position
+let keyboard = false;
+
+function save() {
+  try { localStorage.setItem(STORE, JSON.stringify({ game, key: $('key').checked })); } catch { /* private mode */ }
+}
+
+// ---------- drawing ----------
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs = {}, text) {
+  const node = document.createElementNS(NS, tag);
+  for (const k in attrs) node.setAttribute(k, attrs[k]);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+const mid = (i, size) => [(i % size) * 10 + 5, Math.floor(i / size) * 10 + 5];
+
+function worm(from, to, size, attrs) {
+  const [x1, y1] = mid(from, size), [x2, y2] = mid(to, size);
+  return el('line', { x1, y1, x2, y2, 'stroke-linecap': 'round', 'stroke-width': 8, ...attrs });
+}
+
+// Screen and printout share this. mode: 'play' or 'blank' or 'answers'
+function drawGrid(svg, puzzle, mode) {
+  const { size, grid, words } = puzzle;
+  svg.replaceChildren();
+  svg.setAttribute('viewBox', `0 0 ${size * 10} ${size * 10}`);
+  if (mode === 'blank' || mode === 'answers') {
+    svg.append(el('rect', { x: .25, y: .25, width: size * 10 - .5, height: size * 10 - .5, fill: 'none', stroke: '#000', 'stroke-width': .5 }));
+  }
+  for (const w of words) {
+    const cells = Engine.cellsOf(w, size), head = cells[0], tail = cells[cells.length - 1];
+    if (mode === 'answers') {
+      svg.append(worm(head, tail, size, { stroke: '#000', 'stroke-width': 8.6 }), worm(head, tail, size, { stroke: w.bonus ? '#bbb' : '#e8e8e8' }));
+    }
+    if (mode !== 'play') continue;
+    if (w.found) {
+      svg.append(worm(head, tail, size, { stroke: w.color, 'stroke-opacity': .8 }));
+    } else if (w.hint) {
+      for (const i of w.hint > 1 ? [head, tail] : [head]) {
+        const [cx, cy] = mid(i, size);
+        svg.append(el('circle', { cx, cy, r: 4.2, fill: '#ffe9a8', stroke: '#b36b00', 'stroke-width': .8, class: w.fresh ? 'hinted' : '' }));
+      }
+    }
+  }
+  svg.append(el('g', { class: 'marks' }));
+  for (let i = 0; i < grid.length; i++) {
+    const [x, y] = mid(i, size);
+    svg.append(el('text', { x, y: y + 2.25 }, grid[i]));
+  }
+}
+
+function drawMarks(from, to) {
+  const g = $('grid').querySelector('.marks'), size = game.puzzle.size;
+  g.replaceChildren();
+  if (from !== null && from !== undefined) g.append(worm(from, to ?? from, size, { stroke: '#152b25', 'stroke-opacity': .22 }));
+  if (keyboard && document.activeElement === $('grid')) {
+    const [x, y] = mid(cursor, size);
+    g.append(el('rect', { x: x - 4.5, y: y - 4.5, width: 9, height: 9, rx: 1.5, fill: 'none', stroke: '#1769d6', 'stroke-width': 1 }));
+  }
+}
+
+function render() {
+  const { puzzle } = game;
+  const list = puzzle.words.filter((w) => !w.bonus).sort((a, b) => a.word.localeCompare(b.word));
+  const bonus = puzzle.words.filter((w) => w.bonus);
+  const left = list.filter((w) => !w.found).length;
+  const bonusLeft = bonus.filter((w) => !w.found).length;
+  drawGrid($('grid'), puzzle, 'play');
+  drawMarks(anchor);
+  $('name').textContent = game.title || 'Untitled puzzle';
+  $('score').textContent = game.score;
+  $('left').textContent = left;
+  $('hints').textContent = game.hints;
+  $('hint').disabled = !game.hints || !hintable().length;
+  $('words').replaceChildren(...list.map((w) => {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = w.word;
+    b.disabled = !!w.found;
+    b.setAttribute('aria-pressed', String(picked === w.word));
+    if (w.found) { b.style.textDecorationColor = w.color; b.setAttribute('aria-label', w.word + ', found'); }
+    b.onclick = () => {
+      picked = picked === w.word ? null : w.word;
+      for (const other of $('words').querySelectorAll('button')) other.setAttribute('aria-pressed', String(other.textContent === picked));
+    };
+    li.append(b);
+    return li;
+  }));
+  $('bonuscount').textContent = bonus.length ? `(${bonus.length - bonusLeft} of ${bonus.length} found)` : '';
+  $('bonusnote').textContent = bonus.length
+    ? 'Hidden in the grid but not listed. Each one earns double points and a free hint.'
+    : 'None in this one. The text needs more words that appear only once.';
+  $('bonus').replaceChildren(...bonus.map((w) => {
+    const li = document.createElement('li');
+    li.textContent = w.found ? w.word : '?';
+    if (!w.found) { li.className = 'unknown'; li.setAttribute('aria-label', 'Not found yet'); }
+    return li;
+  }));
+  $('win').hidden = left > 0;
+  $('winmore').textContent = bonusLeft ? `${bonusLeft} bonus ${bonusLeft === 1 ? 'word is' : 'words are'} still hiding.` : bonus.length ? 'And every bonus word too.' : '';
+}
+
+// ---------- making puzzles ----------
+function startGame(title, text, words, size, level) {
+  const puzzle = Engine.layout(words, size, level);
+  if (!puzzle || !puzzle.words.some((w) => !w.bonus)) return false;
+  game = { title, text, picked: words, puzzle, score: 0, hints: Engine.LEVELS[level].hints };
+  picked = null; anchor = null; cursor = 0;
+  save();
+  return true;
+}
+
+function show(view) {
+  $('setup').hidden = view !== 'setup';
+  $('play').hidden = view !== 'play';
+  $('back').hidden = !game;
+  hideToast();
+  if (view === 'play') render();
+  scrollTo(0, 0);
+}
+
+$('form').onsubmit = (e) => {
+  e.preventDefault();
+  $('error').textContent = '';
+  const text = $('text').value;
+  const size = +new FormData($('form')).get('size'), level = new FormData($('form')).get('level');
+  if (!text.trim()) {
+    $('error').textContent = 'Add some words first: look up a song, paste text, or use the sample.';
+    return;
+  }
+  const words = Engine.pickWords(text, size, Math.random);
+  if (words.list.length < 3) {
+    $('error').textContent = `That text doesn't have enough words that are 5 to ${size} letters long. Try a longer piece of text.`;
+    return;
+  }
+  if (!startGame($('title').value.trim(), text, words, size, level)) {
+    $('error').textContent = "Those words wouldn't fit together. Try again, or pick a bigger grid.";
+    return;
+  }
+  previous = null;
+  show('play');
+};
+
+function redo(words, message) {
+  const before = game;
+  if (!startGame(game.title, game.text, words, game.puzzle.size, game.puzzle.level)) return;
+  previous = before;
+  render();
+  toast(message, true);
+}
+$('reshuffle').onclick = () => redo(game.picked, 'Same words, new layout.');
+$('newwords').onclick = () => redo(Engine.pickWords(game.text, game.puzzle.size, Math.random), 'New set of words.');
+$('change').onclick = () => { fillForm(); show('setup'); };
+$('back').onclick = () => show('play');
+
+function fillForm() {
+  if (!game) return;
+  $('text').value = game.text;
+  $('title').value = game.title;
+  document.querySelector(`[name=size][value="${game.puzzle.size}"]`).checked = true;
+  document.querySelector(`[name=level][value="${game.puzzle.level}"]`).checked = true;
+  updateCount();
+}
+
+// ---------- toast ----------
+let toastTimer;
+function toast(message, undo) {
+  $('toast').querySelector('span').textContent = message;
+  $('toast').querySelector('button').hidden = !undo;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, undo ? 8000 : 4000);
+}
+function hideToast() { clearTimeout(toastTimer); $('toast').hidden = true; }
+$('toast').querySelector('button').onclick = () => {
+  if (!previous) return;
+  game = previous; previous = null; picked = null; anchor = null;
+  save(); hideToast(); render();
+};
+
+// ---------- finding words ----------
+// Snap any end point to the nearest of the 8 directions, staying on the grid.
+function snap(from, to) {
+  const n = game.puzzle.size;
+  const r = Math.floor(from / n), c = from % n, dr = Math.floor(to / n) - r, dc = to % n - c;
+  if (!dr && !dc) return from;
+  const turn = Math.round(Math.atan2(dr, dc) / (Math.PI / 4)) * Math.PI / 4;
+  const sr = Math.round(Math.sin(turn)), sc = Math.round(Math.cos(turn));
+  let len = Math.max(Math.abs(dr), Math.abs(dc));
+  const inside = (v) => v >= 0 && v < n;
+  while (!inside(r + sr * len) || !inside(c + sc * len)) len--;
+  return (r + sr * len) * n + c + sc * len;
+}
+
+function attempt(from, to) {
+  const { puzzle } = game, n = puzzle.size;
+  to = snap(from, to);
+  const hit = puzzle.words.find((w) => {
+    const cells = Engine.cellsOf(w, n), a = cells[0], b = cells[cells.length - 1];
+    return (a === from && b === to) || (a === to && b === from);
+  });
+  anchor = null;
+  if (!hit || hit.found) {
+    drawMarks(from, to);
+    const mark = $('grid').querySelector('.marks line');
+    mark.classList.add('miss');
+    mark.onanimationend = () => mark.remove();
+    $('live').textContent = hit ? 'Already found.' : 'Not a word on the list.';
+    return;
+  }
+  hit.found = true;
+  hit.color = hit.bonus ? BONUS_COLOR : WORMS[puzzle.words.filter((w) => w.found && !w.bonus).length % WORMS.length];
+  const points = hit.word.length * 10 * Engine.LEVELS[puzzle.level].points * (hit.bonus ? 2 : 1);
+  game.score += points;
+  if (picked === hit.word) picked = null;
+  if (hit.bonus) {
+    game.hints++;
+    previous = null;
+    toast(`Bonus word: ${hit.word}! ${points} points and a free hint.`);
+  } else {
+    if (previous) { previous = null; hideToast(); } // moving on with the new layout
+    const left = puzzle.words.filter((w) => !w.bonus && !w.found).length;
+    $('live').textContent = `Found ${hit.word}, ${points} points. ${left ? left + ' to go.' : 'You found every word!'}`;
+  }
+  save();
+  render();
+}
+
+// Hints go to listed words first. Once those are all found, spare hints point to bonus words.
+function hintable() {
+  const left = game.puzzle.words.filter((w) => !w.found), listed = left.filter((w) => !w.bonus);
+  return (listed.length ? listed : left).filter((w) => (w.hint || 0) < 2);
+}
+
+$('hint').onclick = () => {
+  const open = hintable();
+  if (!game.hints || !open.length) return;
+  let target = open.find((w) => w.word === picked);
+  if (!target) {
+    const least = Math.min(...open.map((w) => w.hint || 0));
+    const pool = open.filter((w) => (w.hint || 0) === least);
+    target = pool[Math.floor(Math.random() * pool.length)];
+  }
+  target.hint = (target.hint || 0) + 1;
+  game.hints--;
+  picked = target.bonus ? null : target.word;
+  target.fresh = true;
+  render();
+  delete target.fresh;
+  save();
+  const n = game.puzzle.size, cells = Engine.cellsOf(target, n), at = cells[target.hint > 1 ? cells.length - 1 : 0];
+  toast(`${target.bonus ? 'A bonus word' : target.word} ${target.hint > 1 ? 'ends' : 'starts'} at row ${Math.floor(at / n) + 1}, column ${at % n + 1}.`);
+};
+
+// ---------- mouse, touch and keyboard ----------
+let drag = null;
+function cellAt(e) {
+  const box = $('grid').getBoundingClientRect(), n = game.puzzle.size;
+  const at = (v, start, span) => Math.max(0, Math.min(n - 1, Math.floor((v - start) / span * n)));
+  return at(e.clientY, box.top, box.height) * n + at(e.clientX, box.left, box.width);
+}
+$('grid').onpointerdown = (e) => {
+  if (e.button || drag) return;
+  keyboard = false;
+  $('grid').setPointerCapture(e.pointerId);
+  const cell = cellAt(e);
+  drag = { id: e.pointerId, from: cell, moved: false };
+  drawMarks(anchor ?? cell, anchor === null ? cell : snap(anchor, cell));
+};
+$('grid').onpointermove = (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const cell = cellAt(e);
+  if (cell !== drag.from) { drag.moved = true; anchor = null; }
+  if (drag.moved) drawMarks(drag.from, snap(drag.from, cell));
+};
+$('grid').onpointerup = (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { from, moved } = drag, cell = cellAt(e);
+  drag = null;
+  if (moved) {
+    if (cell !== from) attempt(from, cell); else drawMarks(null);
+  } else tap(cell);
+};
+$('grid').onpointercancel = () => { drag = null; drawMarks(anchor); };
+
+function tap(cell) {
+  if (anchor !== null && anchor !== cell) return attempt(anchor, cell);
+  anchor = anchor === cell ? null : cell;
+  drawMarks(anchor);
+}
+
+$('grid').onkeydown = (e) => {
+  const n = game.puzzle.size, step = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+  if (step) {
+    const r = Math.max(0, Math.min(n - 1, Math.floor(cursor / n) + step[0])), c = Math.max(0, Math.min(n - 1, cursor % n + step[1]));
+    cursor = r * n + c;
+    $('live').textContent = `${game.puzzle.grid[cursor]}, row ${r + 1}, column ${c + 1}`;
+  } else if (e.key === 'Enter' || e.key === ' ') {
+    keyboard = true; e.preventDefault(); tap(cursor); return;
+  } else if (e.key === 'Escape') anchor = null;
+  else return;
+  e.preventDefault();
+  keyboard = true;
+  drawMarks(anchor, anchor === null ? undefined : snap(anchor, cursor));
+};
+$('grid').onfocus = () => { keyboard = $('grid').matches(':focus-visible'); if (!drag) drawMarks(anchor); };
+$('grid').onblur = () => drawMarks(anchor);
+
+// ---------- printing ----------
+function buildSheet() {
+  const sheet = $('sheet');
+  sheet.replaceChildren();
+  if (!game) return;
+  const { puzzle } = game, title = game.title || 'Word Search';
+  const bonus = puzzle.words.filter((w) => w.bonus).map((w) => w.word).sort();
+  const page = (heading, mode, note) => {
+    const section = document.createElement('section'), h = document.createElement('h2'), svg = el('svg'), ul = document.createElement('ul');
+    h.textContent = heading;
+    drawGrid(svg, puzzle, mode);
+    for (const word of puzzle.words.filter((w) => !w.bonus).map((w) => w.word).sort()) {
+      const li = document.createElement('li');
+      li.textContent = word;
+      ul.append(li);
+    }
+    section.append(h, svg, ul);
+    if (note) { const p = document.createElement('p'); p.textContent = note; section.append(p); }
+    sheet.append(section);
+  };
+  page(title, 'blank', bonus.length && `Bonus: ${bonus.length} more hidden ${bonus.length === 1 ? 'word is' : 'words are'} not on the list.`);
+  if ($('key').checked) page(`${title}: answers`, 'answers', bonus.length && `Bonus words (darker): ${bonus.join(', ')}`);
+}
+addEventListener('beforeprint', buildSheet);
+$('print').onclick = () => { buildSheet(); window.print(); };
+$('key').onchange = save;
+
+// ---------- looking up songs and pages ----------
+const status = (text) => { $('status').textContent = text; };
+
+async function get(url) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res;
+}
+
+async function searchSongs(query) {
+  const rows = await (await get('https://lrclib.net/api/search?q=' + encodeURIComponent(query))).json();
+  const seen = new Set();
+  return rows.filter((s) => {
+    const id = `${s.artistName}|${s.trackName}`.toLowerCase();
+    if (!s.plainLyrics || seen.has(id)) return false;
+    return seen.add(id);
+  }).slice(0, 6);
+}
+
+// Lyric sites mostly block automated reading, but their addresses name the song.
+function songFromUrl(url) {
+  if (!/genius|lyric|letras|musixmatch/i.test(url.hostname)) return null;
+  const parts = decodeURIComponent(url.pathname).replace(/\.html?$/i, '').split('/').filter((p) => p && !/^(\d+|lyrics?)$/i.test(p));
+  return parts.slice(-2).join(' ').replace(/[-_+]+/g, ' ').replace(/\blyrics\b.*$/i, '').trim() || null;
+}
+
+async function readPage(url) {
+  try {
+    const raw = await (await get('https://r.jina.ai/' + url.href)).text();
+    const title = (raw.match(/^Title: (.*)$/m) || [])[1] || '';
+    return { title, text: raw.split('Markdown Content:').slice(1).join('') || raw };
+  } catch {
+    const html = await (await get('https://api.allorigins.win/raw?url=' + encodeURIComponent(url.href))).text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('script,style,noscript,nav,header,footer').forEach((n) => n.remove());
+    doc.querySelectorAll('br,p,div,li,h1,h2,h3').forEach((n) => n.append('\n'));
+    return { title: doc.title, text: doc.body.textContent };
+  }
+}
+
+const tidy = (text) => text
+  .replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+  .replace(/[ \t]+/g, ' ').replace(/\n\s*\n\s*\n+/g, '\n\n').trim();
+
+function useText(title, text, note) {
+  $('title').value = title.slice(0, 80);
+  $('text').value = text;
+  $('matches').hidden = true;
+  updateCount();
+  status(note);
+}
+
+function offerSongs(songs) {
+  $('matches').replaceChildren(...songs.map((s) => {
+    const b = document.createElement('button'), small = document.createElement('small');
+    b.type = 'button';
+    b.textContent = s.trackName;
+    small.textContent = s.artistName;
+    b.append(small);
+    b.onclick = () => useText(`${s.trackName} by ${s.artistName}`, s.plainLyrics, 'Got it. Choose a size and difficulty, then make the puzzle.');
+    return b;
+  }));
+  $('matches').hidden = false;
+  status('Pick the right song:');
+}
+
+$('lookup').onclick = async () => {
+  const value = $('link').value.trim();
+  if (!value) { status('Type a song name or paste a link first.'); return; }
+  $('matches').hidden = true;
+  $('error').textContent = '';
+  let url = null;
+  if (/^https?:\/\//i.test(value) || /^[\w-]+(\.[\w-]+)+\/\S*$/.test(value)) {
+    try { url = new URL(/^https?:/i.test(value) ? value : 'https://' + value); } catch { /* treat as a song name */ }
+  }
+  if (url && /(^|\.)(youtube\.com|youtu\.be|spotify\.com|music\.apple\.com)$/i.test(url.hostname)) {
+    status("Music and video links don't include the words. Type the song title and artist instead.");
+    return;
+  }
+  $('lookup').disabled = true;
+  status('Looking...');
+  try {
+    const query = url ? songFromUrl(url) : value;
+    const songs = query ? await searchSongs(query).catch((e) => { if (url) return []; throw e; }) : [];
+    if (songs.length) offerSongs(songs);
+    else if (url) {
+      const page = await readPage(url), text = tidy(page.text);
+      if (Engine.countWords(text).size < 3) throw new Error('empty page');
+      useText(page.title, text, 'Got the page. Delete any menus or extra text below before you make the puzzle.');
+    } else status('No lyrics found for that. Check the spelling, add the artist, or paste the words below.');
+  } catch {
+    status(url ? "Couldn't read that page; some sites block it. Type the song title and artist, or paste the words below."
+      : "Couldn't reach the lyrics search. Try again in a minute, or paste the words below.");
+  } finally { $('lookup').disabled = false; }
+};
+$('link').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!$('lookup').disabled) $('lookup').click(); } };
+$('sample').onclick = () => useText(SAMPLE_TITLE, SAMPLE, '');
+
+function updateCount() {
+  const counts = [...Engine.countWords($('text').value).values()], once = counts.filter((n) => n === 1).length;
+  $('count').textContent = counts.length
+    ? `${counts.length} usable words (5 letters or more): ${counts.length - once} repeated, ${once} used once.`
+    : 'Only words with 5 letters or more are used.';
+}
+$('text').oninput = updateCount;
+
+// ---------- start ----------
+try {
+  const saved = JSON.parse(localStorage.getItem(STORE));
+  if (saved) { game = saved.game; $('key').checked = !!saved.key; }
+} catch { /* nothing saved */ }
+fillForm();
+updateCount();
+show(game ? 'play' : 'setup');
