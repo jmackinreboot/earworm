@@ -10,18 +10,63 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <div id="app">
   <header>
-    <h1>Earworm
-      <svg viewBox="0 0 120 34" aria-hidden="true"><path d="M8 22q13-24 26-6t26 0 26 0 24-6" fill="none" stroke="#ff8fab" stroke-width="13" stroke-linecap="round"/><circle cx="109" cy="8.500" r="2.200" fill="#152b25"/></svg>
-    </h1>
+    <div class="brand">
+      <h1><button id="homelink" type="button" title="Home">Earworm</button></h1>
+      <button id="worm" type="button" aria-label="Worm"><svg viewBox="0 0 120 34" aria-hidden="true"><path d="M8 22q13-24 26-6t26 0 26 0 24-6" fill="none" stroke="#ff8fab" stroke-width="13" stroke-linecap="round"/><circle cx="109" cy="8.500" r="2.200" fill="#152b25"/></svg></button>
+    </div>
     <button id="showsaved" type="button" hidden>Saved puzzles (<span id="savedcount">0</span>)</button>
   </header>
 
-  <main id="setup">
+  <main id="home" hidden>
+    <section class="card hero">
+      <h2>Word searches from your favorite songs, or any text</h2>
+      <div class="row">
+        <button id="homenew" type="button" class="primary">New Puzzle</button>
+        <button id="homecontinue" type="button" hidden></button>
+        <button id="homesaved" type="button" hidden>Saved puzzles</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>How to play</h2>
+      <ol class="steps">
+        <li><b>Pick your words</b>Type a song name, paste a link, or paste any text.</li>
+        <li><b>Choose a size and difficulty</b>Then make the puzzle. Don't like the layout? Reshuffle it.</li>
+        <li><b>Find the words</b>Drag across a word, or tap its first and last letters.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>The rules</h2>
+      <table>
+        <thead><tr><th scope="col">Difficulty</th><th scope="col">Words run</th><th scope="col">Hints</th><th scope="col">Points per letter</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Easy</th><td>Across and down</td><td>5</td><td>10</td></tr>
+          <tr><th scope="row">Medium</th><td>Also diagonal</td><td>3</td><td>20</td></tr>
+          <tr><th scope="row">Hard</th><td>Also backward</td><td>1</td><td>30</td></tr>
+        </tbody>
+      </table>
+      <div class="rules">
+        <div><h3>Which words are used</h3><p>Only words with 5 letters or more. Words that repeat in the text go on your list first.</p></div>
+        <div><h3>Bonus words</h3><p>Hidden in the grid but not on the list. They appear just once in the text. Each one earns double points and a free hint.</p></div>
+        <div><h3>Hints</h3><p>A hint circles the first letter of a word. Tap a word on the list first to choose which one. A second hint on the same word circles its last letter. Once your list is done, hints point to bonus words.</p></div>
+        <div><h3>Save, clear and print</h3><p>Save keeps a layout you like in this browser. Clear starts the same puzzle over. Print makes a clean page, with an answer key if you want one.</p></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Colors</h2>
+      <fieldset><legend>Background</legend><div id="bgs" class="choices looks"></div></fieldset>
+      <fieldset><legend>Highlighter</legend><div id="pens" class="choices looks"></div></fieldset>
+    </section>
+  </main>
+
+  <main id="setup" hidden>
     <form id="form" class="card">
       <p class="lead">Turn a song, or any text, into a word search.</p>
 
@@ -111,8 +156,9 @@
   <p id="live" class="sr" aria-live="polite"></p>
 </div>
 <div id="sheet"></div>
-<script src="engine.js?v=4"></script>
-<script src="pages.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="engine.js?v=5"></script>
+<script src="pages.js?v=5"></script>
+<script src="app.js?v=5"></script>
+<script src="worm.js?v=5"></script>
 </body>
 </html>

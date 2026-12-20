@@ -9,6 +9,8 @@ Turn song lyrics, or any text, into a word search you can play in a browser or p
 - Easy: across and down, 5 hints. Medium: adds diagonals, 3 hints. Hard: adds backward words, 1 hint.
 - Grids from 10 × 10 to 25 × 25. Reshuffle the layout, pick new words, clear your progress, save layouts you like (in your browser), or print with an answer key.
 
+Click **Earworm** for the home page, with the rules and color choices.
+
 ## How it works
 
 Plain HTML, CSS and JavaScript in `docs/`, no build step. `docs/engine.js` makes the puzzles; `docs/pages.js` finds the main text of a web page; `docs/app.js` is the page.

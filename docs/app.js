@@ -1,8 +1,19 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const STORE = 'earworm-v1';
-const WORMS = ['#ff8fab', '#5cc8f2', '#8fd14f', '#b79cf5', '#ff9d5c', '#3fcfb4'];
-const BONUS_COLOR = '#ffc53d';
+const LOOK = 'earworm-look-v1';
+// Backgrounds are all dark enough for white text; highlighters are all light enough for dark letters.
+const BACKGROUNDS = {
+  garden: ['Garden', '#17594a'], ocean: ['Ocean', '#14507a'], midnight: ['Midnight', '#1f2547'],
+  plum: ['Plum', '#5a2a63'], berry: ['Berry', '#86234a'], cocoa: ['Cocoa', '#633a24'],
+};
+const PENS = {
+  rainbow: { name: 'Rainbow', colors: ['#5cc8f2', '#8fd14f', '#b79cf5', '#ff9d5c', '#3fcfb4', '#ff8fab'], bonus: '#ffc53d' },
+  neon: { name: 'Neon', colors: ['#f2ff3d', '#5dff8f', '#4df3ff', '#ff8df4'], bonus: '#ffa83d' },
+  marker: { name: 'Yellow marker', colors: ['#ffe94d'], bonus: '#ff9ec4' },
+  sea: { name: 'Sea glass', colors: ['#7fd6f5', '#8ee3c8', '#a5b8ff', '#9fd0c9'], bonus: '#ffc53d' },
+  candy: { name: 'Candy', colors: ['#ff9fbe', '#d7a6f5', '#ffb3a1', '#f58fd0'], bonus: '#ffd84d' },
+};
 
 const SAMPLE_TITLE = 'Pancake Town';
 const SAMPLE = `Midnight train to Pancake Town
@@ -56,6 +67,41 @@ function fresh(g) {
 }
 const isSaved = (g) => shelf().some((s) => s.game.puzzle.grid === g.puzzle.grid);
 
+// ---------- colors ----------
+let look = { bg: 'garden', pen: 'rainbow' };
+try { look = { ...look, ...JSON.parse(localStorage.getItem(LOOK)) }; } catch { /* defaults */ }
+if (!BACKGROUNDS[look.bg]) look.bg = 'garden';
+if (!PENS[look.pen]) look.pen = 'rainbow';
+
+function colorOf(w) {
+  const pen = PENS[look.pen];
+  return w.bonus ? pen.bonus : pen.colors[(w.tint ?? game.puzzle.words.indexOf(w)) % pen.colors.length];
+}
+function applyLook() {
+  const style = document.documentElement.style, color = BACKGROUNDS[look.bg][1];
+  style.setProperty('--garden', color);
+  style.setProperty('--bonus', PENS[look.pen].bonus);
+  document.querySelector('meta[name=theme-color]').content = color;
+}
+function drawLooks() {
+  const choice = (group, id, name, colors) => {
+    const label = document.createElement('label'), input = document.createElement('input'), span = document.createElement('span');
+    const strip = document.createElement('i'), b = document.createElement('b');
+    input.type = 'radio'; input.name = group; input.value = id; input.checked = look[group] === id;
+    input.onchange = () => {
+      look[group] = id;
+      try { localStorage.setItem(LOOK, JSON.stringify(look)); } catch { /* private mode */ }
+      applyLook();
+    };
+    for (const c of colors) { const u = document.createElement('u'); u.style.background = c; strip.append(u); }
+    b.textContent = name;
+    span.append(strip, b); label.append(input, span);
+    return label;
+  };
+  $('bgs').replaceChildren(...Object.entries(BACKGROUNDS).map(([id, [name, color]]) => choice('bg', id, name, [color])));
+  $('pens').replaceChildren(...Object.entries(PENS).map(([id, p]) => choice('pen', id, p.name, [...p.colors, p.bonus])));
+}
+
 // ---------- drawing ----------
 const NS = 'http://www.w3.org/2000/svg';
 function el(tag, attrs = {}, text) {
@@ -86,7 +132,7 @@ function drawGrid(svg, puzzle, mode) {
     }
     if (mode !== 'play') continue;
     if (w.found) {
-      svg.append(worm(head, tail, size, { stroke: w.color, 'stroke-opacity': .8 }));
+      svg.append(worm(head, tail, size, { stroke: colorOf(w), 'stroke-opacity': .8 }));
     } else if (w.hint) {
       for (const i of w.hint > 1 ? [head, tail] : [head]) {
         const [cx, cy] = mid(i, size);
@@ -132,7 +178,7 @@ function render() {
     b.textContent = w.word;
     b.disabled = !!w.found;
     b.setAttribute('aria-pressed', String(picked === w.word));
-    if (w.found) { b.style.textDecorationColor = w.color; b.setAttribute('aria-label', w.word + ', found'); }
+    if (w.found) { b.style.textDecorationColor = colorOf(w); b.setAttribute('aria-label', w.word + ', found'); }
     b.onclick = () => {
       picked = picked === w.word ? null : w.word;
       for (const other of $('words').querySelectorAll('button')) other.setAttribute('aria-pressed', String(other.textContent === picked));
@@ -165,7 +211,10 @@ function startGame(title, text, words, size, level) {
 }
 
 function show(view) {
+  $('home').hidden = view !== 'home';
   $('setup').hidden = view !== 'setup';
+  $('homecontinue').hidden = !game;
+  if (game) $('homecontinue').textContent = `Continue ${game.title || 'your puzzle'}`;
   $('play').hidden = view !== 'play';
   $('saved').hidden = view !== 'saved';
   $('back').hidden = !game;
@@ -222,7 +271,8 @@ function swapGame(next, message) {
 function showSavedState() {
   const count = shelf().length, saved = !!game && isSaved(game);
   $('savedcount').textContent = count;
-  $('showsaved').hidden = !count || !$('saved').hidden;
+  $('homesaved').hidden = !count;
+  $('showsaved').hidden = !count || !$('saved').hidden || !$('home').hidden;
   $('save').textContent = saved ? 'Saved' : 'Save';
   $('save').disabled = saved;
 }
@@ -261,12 +311,18 @@ function drawSaved() {
     $('savedlist').append(li);
   }
 }
-let cameFrom = 'setup';
-$('showsaved').onclick = () => { cameFrom = $('play').hidden ? 'setup' : 'play'; drawSaved(); show('saved'); };
+let cameFrom = 'home';
+$('showsaved').onclick = $('homesaved').onclick = () => {
+  cameFrom = ['home', 'setup', 'play'].find((id) => !$(id).hidden);
+  drawSaved();
+  show('saved');
+};
 $('closesaved').onclick = () => show(cameFrom);
 
 $('change').onclick = () => { fillForm(); show('setup'); };
-$('back').onclick = () => show('play');
+$('back').onclick = $('homecontinue').onclick = () => show('play');
+$('homenew').onclick = () => show('setup');
+$('homelink').onclick = () => show('home');
 
 function fillForm() {
   if (!game) return;
@@ -324,7 +380,7 @@ function attempt(from, to) {
     return;
   }
   hit.found = true;
-  hit.color = hit.bonus ? BONUS_COLOR : WORMS[puzzle.words.filter((w) => w.found && !w.bonus).length % WORMS.length];
+  hit.tint = puzzle.words.filter((w) => w.found && !w.bonus).length - 1;
   const points = hit.word.length * 10 * Engine.LEVELS[puzzle.level].points * (hit.bonus ? 2 : 1);
   game.score += points;
   if (picked === hit.word) picked = null;
@@ -634,4 +690,6 @@ try {
 } catch { /* nothing saved */ }
 fillForm();
 updateCount();
-show(game ? 'play' : 'setup');
+applyLook();
+drawLooks();
+show(game ? 'play' : 'home');
