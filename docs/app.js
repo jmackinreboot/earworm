@@ -483,22 +483,30 @@ function buildSheet() {
   sheet.replaceChildren();
   if (!game) return;
   const { puzzle } = game, title = game.title || 'Word Search';
-  const bonus = puzzle.words.filter((w) => w.bonus).map((w) => w.word).sort();
-  const page = (heading, mode, note) => {
-    const section = document.createElement('section'), h = document.createElement('h2'), svg = el('svg'), ul = document.createElement('ul');
-    h.textContent = heading;
-    drawGrid(svg, puzzle, mode);
-    for (const word of puzzle.words.filter((w) => !w.bonus).map((w) => w.word).sort()) {
+  const listed = (bonus) => {
+    const ul = document.createElement('ul');
+    for (const word of puzzle.words.filter((w) => !!w.bonus === bonus).map((w) => w.word).sort()) {
       const li = document.createElement('li');
       li.textContent = word;
       ul.append(li);
     }
-    section.append(h, svg, ul);
-    if (note) { const p = document.createElement('p'); p.textContent = note; section.append(p); }
+    return ul;
+  };
+  // Nobody can discover a secret word on paper, so the printout lists the bonus words too.
+  const page = (heading, mode, bonusHeading) => {
+    const section = document.createElement('section'), h2 = document.createElement('h2'), svg = el('svg'), bonus = listed(true);
+    h2.textContent = heading;
+    drawGrid(svg, puzzle, mode);
+    section.append(h2, svg, listed(false));
+    if (bonus.children.length) {
+      const h3 = document.createElement('h3');
+      h3.textContent = bonusHeading;
+      section.append(h3, bonus);
+    }
     sheet.append(section);
   };
-  page(title, 'blank', bonus.length && `Bonus: ${bonus.length} more hidden ${bonus.length === 1 ? 'word is' : 'words are'} not on the list.`);
-  if ($('key').checked) page(`${title}: answers`, 'answers', bonus.length && `Bonus words (darker): ${bonus.join(', ')}`);
+  page(title, 'blank', 'Bonus words');
+  if ($('key').checked) page(`${title}: answers`, 'answers', 'Bonus words (darker)');
 }
 addEventListener('beforeprint', buildSheet);
 $('print').onclick = () => { buildSheet(); window.print(); };
